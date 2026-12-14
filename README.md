@@ -1,50 +1,118 @@
+<img src="public/assets/beyond.png" align="right" width="80" alt="Beyond the Buy pixel cat logo">
+
 # Beyond the Buy
 
-DESN31927 · Project 3 · YiFan Chen
+**YiFan Chen** · DESN31927 System Design · Project 3 · Sheridan College · Fall 2026
 
-The app connects game discovery, a personal purchase journal and a year in review. Run the Express server from the project root. See START_HERE.md for the upgrade from the December 7 build. Files in docs/starter describe the earlier prototype only.
+[Open Beyond the Buy](https://beyond-the-buy.onrender.com/) · [Browse game deals](https://beyond-the-buy.onrender.com/before.html) · [Open the journal](https://beyond-the-buy.onrender.com/after-you-buy/)
 
-## Run
+A game can be 80% off and still sit in my backlog for a year. I wanted to know which games I actually played and which ones I felt were worth buying.
 
-Use Node 24 and npm ci. For a fresh setup run npm run setup, then supply credentials in .env using .env.example as the field list. Existing users can copy their private .env instead. Run npm run check, npm test and npm start. The test suite uses isolated fixtures. It does not require live credentials.
+I built **Before You Buy** to compare PC game prices and **After You Buy** to record what happened after a purchase. **Beyond the Buy** connects both projects through a personal account. I can follow a game from my wishlist to my journal and look back at it in my year in games.
+
+<p align="center">
+  <img src="public/assets/beyondthebuyhero.png" width="480" alt="A sleeping cat beside a game console, an open journal and a controller at sunset">
+</p>
+
+## Try it with one game
+
+You can browse deals without signing in. Sign in with your own account to save a wishlist, keep a journal and see your yearly recap.
+
+1. Find a game in **Before You Buy** and select **+ Wishlist**. You can also enter a title directly in **Wishlist**.
+2. Open **Wishlist** and choose **I bought it**. Enter the price you paid and the purchase date. This records a purchase without charging you.
+3. In **After You Buy**, choose **Edit & reflect**. Update your play status, add hours and write down whether the game met your expectations.
+4. Go back to **Beyond the Buy** and select the purchase year and currency. Check your **Backlog** or open **Year in games** to print your recap or save it as a PDF.
+
+For example, I logged *Terraria* at CAD 4.99 and recorded three hours of play. That comes to CAD 1.66 per hour. My rating and notes tell me how much I enjoyed those hours.
+
+## How the system works
+
+The interface uses HTML, CSS and JavaScript. A Node.js server runs Express on Render. CheapShark supplies game deals, Auth0 handles sign-in and Mongoose connects the server to MongoDB Atlas.
+
+| Design choice | What happens in the app |
+| --- | --- |
+| Local plan and personal wishlist | **Save game** keeps a comparison on the current browser. **+ Wishlist** saves a title to the signed-in account across devices. |
+| One record per wishlist conversion | **I bought it** updates the existing wishlist entry. A wish only counts toward spending once it becomes a purchase. |
+| Separate journals | The server derives an owner ID from the verified Auth0 session. It checks ownership when reading or changing personal records. |
+| Spending and play time | The monthly budget uses the preferred currency. Annual spending keeps currencies separate. Yearly reports group games by purchase year and use the latest recorded hours. |
+| Missing information | A free game counts as zero. An unknown price stays blank. A game needs a price and positive play time before the app can calculate cost per hour. |
+
+The [reporting code](public/stats.mjs) uses simple rules to suggest a play style after three purchases. The app calculates this in the browser.
+
+## Run locally
+
+Use Node.js 24 and npm. Run these commands from the repository root.
+
+```sh
+npm ci
+npm run setup
+```
+
+The setup script creates a private `.env` file with a random session secret. It leaves an existing file unchanged. Use [the environment template](.env.example) to check the field names.
+
+Create an Auth0 **Regular Web Application** and copy its domain, client ID and client secret into `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID` and `AUTH0_CLIENT_SECRET` in your local `.env`.
 
 | Setting | Local value |
 | --- | --- |
-| Auth0 application | Regular Web Application |
-| APP_BASE_URL and allowed logout URL | http://localhost:3000 |
-| Allowed callback URL | http://localhost:3000/auth/callback |
-| MONGODB_DB | beyond_the_buy |
+| Client authentication method | Client Secret (Post) |
+| `APP_BASE_URL` | `http://localhost:3000` |
+| Allowed Callback URLs | `http://localhost:3000/auth/callback` |
+| Allowed Logout URLs | `http://localhost:3000` |
+| `MONGODB_DB` | `beyond_the_buy` |
 
-Keep the same Auth0 issuer and user identity to retain access to existing entries. Keep credentials on the server. Leaving MONGODB_URI blank selects a development file store. This mode is intended for a single local Node process. It still uses Auth0.
+For local development, leave `MONGODB_URI` empty to use file storage with a single Node process. Auth0 is still required for sign-in. To use MongoDB, supply your own connection string.
 
-## Service map
+```sh
+npm run check
+npm test
+npm start
+```
+
+Open [localhost:3000](http://localhost:3000/). The syntax checks and automated tests can run without live credentials.
+
+<details>
+<summary>Routes and data storage</summary>
 
 | Route | Purpose |
 | --- | --- |
-| / | Public welcome or personal overview |
-| /before.html | Public CheapShark discovery and local price planner |
-| /after-you-buy/ | Authenticated purchase editor and journal |
-| /#wishlist, /#backlog, /#profile, /#wrapped | Personal views |
-| GET /api/me | Current verified identity |
-| GET /api/library | Full account collection and preferences |
-| GET, PUT /api/profile | Preferences and monthly budget in minor units |
-| POST /api/wishes | Add or reuse a title on the account wishlist |
-| POST, DELETE /api/wishes/:id | Convert in place or remove a wish |
-| GET, POST /api/purchases | Latest 50 purchases or create |
-| GET, PUT, DELETE /api/purchases/:id | Read, update or delete an owned purchase |
+| `/` | Public welcome page or personal overview |
+| `/before.html` | Game search and local price planner |
+| `/after-you-buy/` | Personal journal and purchase editor |
+| `/#wishlist`, `/#backlog`, `/#profile`, `/#wrapped` | Personal views |
+| `GET /api/health` | Service health |
+| `GET /api/me` | Verified account identity |
+| `GET /api/library` | Full account collection and preferences |
+| `GET`, `PUT /api/profile` | Profile and monthly budget in minor currency units |
+| `POST /api/wishes` | Add a title or return an existing wish |
+| `POST`, `DELETE /api/wishes/:id` | Convert or remove a wish |
+| `GET`, `POST /api/purchases` | List the latest 50 purchases or create one |
+| `GET`, `PUT`, `DELETE /api/purchases/:id` | Read, update or delete a purchase belonging to the current account |
 
-Auth0 supplies the verified identity. The server hashes issuer and subject into an owner ID. Every personal query uses this identity. The purchases collection accepts older records with no wished flag. New wishes use wished=true and a unique partial index on ownerId and wishKey. The conversion checks ownership and the current flag in one MongoDB update. Profiles use the owner ID as the document key. A full library read powers client-side reports. A larger deployment would need pagination and server-side aggregation.
+The server hashes the Auth0 issuer and subject to create the owner ID. Profiles use this ID as their document key. Changing the issuer or user identity changes which records the account can access.
 
-## Hosting
+The purchases collection accepts older records without a `wished` flag. New wishes use `wished=true` and a unique partial index on `ownerId` and `wishKey`. A single MongoDB update checks ownership and wish status before conversion.
 
-For a Node web service, build with npm ci and start with npm start. Use Node 24. Set NODE_ENV=production, APP_BASE_URL to the service HTTPS origin, the four AUTH0 variables, MONGODB_URI and MONGODB_DB as private environment settings. Use a fresh session secret for production. Set the production callback to the HTTPS origin followed by /auth/callback and the allowed logout URL to the HTTPS origin. Retain local URLs for development. Allow the service network in Atlas. Verify /api/health and test both accounts on the hosted app. Never commit real credentials or local data.
+Reports currently load the full account library. Larger collections would benefit from pagination and server-side aggregation.
 
-## Verification and credits
+</details>
 
-The build was exercised with automated Node tests, a separate local MongoDB instance, Chromium, test identities and fixture deal data. Repeat sign-in, sign-out, account switching, device sync and live price lookup on the intended environment. Verify the profile, monthly budget, wishlist conversion, hours, verdict, date and annual report. Confirm neither account sees the other account's journal.
+<details>
+<summary>Deploy on Render and verify the app</summary>
 
-The existing Before You Buy and After You Buy assets and code came from the supplied starter. ChatGPT assisted with the implementation, tests, interface and documentation. The Beyond hero, footer and logo were supplied by the project author for this update. The play style uses explicit rules in public/stats.mjs. No external AI receives journal content. Use the actual conversation and your own observations when documenting AI use.
+Create a Node web service with Node.js 24. Use `npm ci` as the build command and `APP_BASE_URL="$RENDER_EXTERNAL_URL" npm start` as the start command for the default Render URL.
 
-- https://apidocs.cheapshark.com/ for price discovery
-- https://github.com/auth0/auth0-express for the session adapter
-- https://mongoosejs.com/ for persistence and validation
+Set `NODE_ENV=production` and `MONGODB_DB=beyond_the_buy`. Add the three Auth0 application values, a fresh `AUTH0_SESSION_SECRET` and the production `MONGODB_URI` in the service environment. Keep credentials and local data out of Git.
+
+Add the service's HTTPS origin followed by `/auth/callback` to Auth0's allowed callback URLs. Add the HTTPS origin to its allowed logout URLs. Allow the service's outbound addresses in Atlas.
+
+Check `/api/health` and sign in with two test accounts. Save a purchase in one account, sign out and confirm the second account has a separate journal. Sign back into the first account and check the record on another device.
+
+</details>
+
+## Credits
+
+I built this project on my earlier work in Before You Buy and After You Buy. I used ChatGPT to help with the interface, implementation, debugging, tests and documentation. The [starter notes](docs/starter/) describe the earlier prototype.
+
+- [CheapShark API](https://apidocs.cheapshark.com/) for game prices and store offers
+- [Auth0 Express SDK](https://github.com/auth0/auth0-express) for sign-in and sessions
+- [Mongoose](https://mongoosejs.com/) for MongoDB models and validation
